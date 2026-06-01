@@ -160,6 +160,12 @@ function WinnersTab({ data, save, showToast, setTab }) {
 
   const updateStatus = (id, st) => { save({ ...data, winners:data.winners.map(w=>w.id===id?{...w,status:st}:w) }); showToast("Status updated"); };
 
+  const deleteWinner = (id, name) => {
+    if (!window.confirm(`Delete ${name}? This cannot be undone.`)) return;
+    save({ ...data, winners: data.winners.filter(w=>w.id!==id) });
+    showToast(`${name} deleted`);
+  };
+
   const copyWinnerLink = (token) => {
     const base = window.location.origin + window.location.pathname.replace("admin.html","");
     navigator.clipboard.writeText(`${base}winner.html?token=${token}`);
@@ -206,14 +212,16 @@ function WinnersTab({ data, save, showToast, setTab }) {
                   <div>
                     <div style={{ fontSize:13, fontWeight:500 }}>{w.name} <span style={{ fontSize:11, color:"#888780" }}>· {w.email}</span></div>
                     <div style={{ fontSize:11, color:"#888780" }}>{w.industry} · {w.spiff} · Budget ₹{w.budget.toLocaleString()} · Spent ₹{spent.toLocaleString()} {over && <span style={{ color:"#791F1F", fontWeight:600 }}>⚠ OVER BUDGET</span>}</div>
+                    <div style={{ fontSize:11, color:"#aaa9a1", marginTop:1, fontFamily:"'DM Mono',monospace" }}>Token: {w.token}</div>
                   </div>
                 </div>
                 <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
                   <Badge status={w.status} />
-                  <button onClick={()=>copyWinnerLink(w.token)} style={{ fontSize:11, padding:"4px 10px" }}>Copy winner link</button>
+                  <button onClick={()=>copyWinnerLink(w.token)} style={{ fontSize:11, padding:"4px 10px" }}>Copy link</button>
                   <select value={w.status} onChange={e=>updateStatus(w.id,e.target.value)} style={{ fontSize:11, height:28, width:"auto", padding:"0 28px 0 6px" }}>
                     {STATUSES.map(s=><option key={s}>{s}</option>)}
                   </select>
+                  <button onClick={()=>deleteWinner(w.id, w.name)} style={{ fontSize:11, padding:"4px 10px", color:"#E24B4A", borderColor:"#F09595" }}>Delete</button>
                 </div>
               </div>
               {w.items.length > 0 && (
@@ -241,19 +249,21 @@ function WinnersTab({ data, save, showToast, setTab }) {
 
 function AddWinnerTab({ data, save, showToast, setTab }) {
   const [form, setForm] = useState({ name:"", email:"", industry:"TMT", spiff:"", budget:"" });
+  const [generated, setGenerated] = useState(null); // { token, link, name }
 
   const addWinner = () => {
     if (!form.name||!form.email||!form.spiff||!form.budget){ showToast("Please fill all fields","error"); return; }
     const token = generateToken();
     const newW = { id:"w"+Date.now(), token, name:form.name, email:form.email, industry:form.industry, spiff:form.spiff, budget:parseInt(form.budget), status:"Pending", items:[], submittedAt:null, timeline:[] };
     save({ ...data, winners:[...data.winners, newW] });
-    setForm({ name:"", email:"", industry:"TMT", spiff:"", budget:"" });
     const base = window.location.origin + window.location.pathname.replace("admin.html","");
     const link = `${base}winner.html?token=${token}`;
-    navigator.clipboard.writeText(link);
-    showToast(`Winner added! Link copied: ${link}`);
-    setTab("winners");
+    setGenerated({ token, link, name: form.name });
+    setForm({ name:"", email:"", industry:"TMT", spiff:"", budget:"" });
   };
+
+  const copyToken = () => { navigator.clipboard.writeText(generated.token); showToast("Token copied!"); };
+  const copyLink  = () => { navigator.clipboard.writeText(generated.link);  showToast("Link copied!"); };
 
   return (
     <Card>
@@ -272,8 +282,32 @@ function AddWinnerTab({ data, save, showToast, setTab }) {
           </select>
         </div>
       </div>
-      <button onClick={addWinner} style={{ fontSize:13, padding:"9px 20px", background:"#1a1a1a", color:"#fff", border:"none" }}>Add winner + copy link</button>
-      <div style={{ marginTop:10, fontSize:12, color:"#888780" }}>The winner's unique link will be copied to your clipboard automatically.</div>
+      <button onClick={addWinner} style={{ fontSize:13, padding:"9px 20px", background:"#1a1a1a", color:"#fff", border:"none" }}>Add winner</button>
+
+      {generated && (
+        <div style={{ marginTop:20, background:"#EEEDFE", border:"1px solid #AFA9EC", borderRadius:10, padding:"16px 18px" }}>
+          <div style={{ fontSize:13, fontWeight:600, color:"#3C3489", marginBottom:12 }}>✅ {generated.name} added — share their access below</div>
+
+          <div style={{ marginBottom:10 }}>
+            <div style={{ fontSize:11, color:"#5C55AA", fontWeight:500, marginBottom:5 }}>Token (share via Slack / WhatsApp)</div>
+            <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+              <div style={{ flex:1, fontFamily:"'DM Mono',monospace", fontSize:15, fontWeight:600, letterSpacing:"0.12em", background:"#fff", border:"1px solid #AFA9EC", borderRadius:8, padding:"10px 14px", color:"#1a1a1a", userSelect:"all" }}>{generated.token}</div>
+              <button onClick={copyToken} style={{ flexShrink:0, fontSize:12, padding:"8px 14px", background:"#3C3489", color:"#fff", border:"none", borderRadius:8 }}>Copy</button>
+            </div>
+            <div style={{ fontSize:11, color:"#5C55AA", marginTop:5 }}>Winner enters this on the portal login screen</div>
+          </div>
+
+          <div style={{ borderTop:"1px solid #C5C0EE", paddingTop:10, marginTop:4 }}>
+            <div style={{ fontSize:11, color:"#5C55AA", fontWeight:500, marginBottom:5 }}>Or share the direct link (auto-logs them in)</div>
+            <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+              <div style={{ flex:1, fontFamily:"'DM Mono',monospace", fontSize:11, background:"#fff", border:"1px solid #AFA9EC", borderRadius:8, padding:"8px 12px", color:"#555", overflowX:"auto", whiteSpace:"nowrap", userSelect:"all" }}>{generated.link}</div>
+              <button onClick={copyLink} style={{ flexShrink:0, fontSize:12, padding:"8px 14px", background:"#fff", color:"#3C3489", border:"1px solid #AFA9EC", borderRadius:8 }}>Copy</button>
+            </div>
+          </div>
+
+          <button onClick={()=>{ setGenerated(null); setTab("winners"); }} style={{ marginTop:14, fontSize:12, background:"none", border:"none", color:"#5C55AA", cursor:"pointer", padding:0, textDecoration:"underline" }}>Done — go to winners list</button>
+        </div>
+      )}
     </Card>
   );
 }

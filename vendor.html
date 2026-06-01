@@ -162,15 +162,26 @@ function App() {
 }
 
 function FulfillmentTab({ data, save, showToast, actionable }) {
-  const updateWinnerStatus = (id, st) => { save({...data,winners:data.winners.map(w=>w.id===id?{...w,status:st}:w)}); showToast("Status updated"); };
+  const updateWinnerStatus = (id, st) => { save({...data,winners:data.winners.map(w=>w.id===id?{...w,status:st}:w)}); showToast("Winner status updated"); };
+  const updateItemStatus = (winnerId, itemId, st) => {
+    const updated = data.winners.map(w=>w.id!==winnerId?w:{...w,items:w.items.map(i=>i.id!==itemId?i:{...i,itemStatus:st})});
+    save({...data,winners:updated}); showToast("Item status updated");
+  };
+  const updateItemNote = (winnerId, itemId, note) => {
+    const updated = data.winners.map(w=>w.id!==winnerId?w:{...w,status:"Flagged",items:w.items.map(i=>i.id!==itemId?i:{...i,itemStatus:"Flagged",vendorNote:note})});
+    save({...data,winners:updated}); showToast("Item flagged with note");
+  };
 
-  if (actionable.length===0) return (
-    <Card><div style={{ textAlign:"center", color:"#888780", fontSize:13, padding:"20px 0" }}>No orders ready for fulfilment right now.</div></Card>
+  // Show all winners with items, not just "actionable", so vendor can update any stage
+  const withItems = data.winners.filter(w=>w.items.length>0);
+
+  if (withItems.length===0) return (
+    <Card><div style={{ textAlign:"center", color:"#888780", fontSize:13, padding:"20px 0" }}>No orders to show yet.</div></Card>
   );
 
   return (
     <div>
-      {actionable.map(w => {
+      {withItems.map(w => {
         const spent = w.items.reduce((s,i)=>s+i.price,0);
         return (
           <Card key={w.id}>
@@ -180,33 +191,61 @@ function FulfillmentTab({ data, save, showToast, actionable }) {
                 <div>
                   <div style={{ fontSize:14, fontWeight:600 }}>{w.name}</div>
                   <div style={{ fontSize:12, color:"#666660" }}>{w.email} · {w.industry} · {w.spiff}</div>
-                  <div style={{ fontSize:12, color:"#666660", marginTop:2 }}>Budget: ₹{w.budget.toLocaleString()} · Total order: <strong>₹{spent.toLocaleString()}</strong></div>
+                  <div style={{ fontSize:12, color:"#666660", marginTop:2 }}>Budget: ₹{w.budget.toLocaleString()} · Total: <strong>₹{spent.toLocaleString()}</strong></div>
                 </div>
               </div>
               <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+                <div style={{ fontSize:11, color:"#888780" }}>Overall:</div>
                 <Badge status={w.status} />
                 <select value={w.status} onChange={e=>updateWinnerStatus(w.id,e.target.value)} style={{ fontSize:11, height:28, width:"auto", padding:"0 28px 0 6px" }}>
                   {["Submitted","Sent to vendor","Flagged","Ordered","Delivered"].map(s=><option key={s}>{s}</option>)}
                 </select>
               </div>
             </div>
+
             <div style={{ borderTop:"0.5px solid #e0ddd5", paddingTop:12 }}>
-              <div style={{ fontSize:12, fontWeight:600, color:"#444441", marginBottom:8 }}>Items to fulfil</div>
+              <div style={{ fontSize:12, fontWeight:600, color:"#444441", marginBottom:8 }}>Items</div>
               {w.items.map(item => (
-                <div key={item.id} style={{ display:"flex", alignItems:"flex-start", justifyContent:"space-between", padding:"8px 12px", background:"#f7f6f3", borderRadius:8, marginBottom:6, gap:8 }}>
-                  <div style={{ flex:1 }}>
-                    <div style={{ fontSize:13, fontWeight:500, marginBottom:2 }}>{item.name}</div>
-                    <div style={{ fontSize:12, color:"#888780", marginBottom:2 }}>₹{item.price.toLocaleString()}</div>
-                    <a href={item.url} target="_blank" rel="noreferrer" style={{ fontSize:12, color:"#185FA5", wordBreak:"break-all" }}>{item.url}</a>
-                    {item.vendorNote && <div style={{ fontSize:11, color:"#791F1F", marginTop:3 }}>{item.vendorNote}</div>}
-                  </div>
-                  <Badge status={item.itemStatus} />
-                </div>
+                <ItemRow key={item.id} item={item} winnerId={w.id} updateItemStatus={updateItemStatus} updateItemNote={updateItemNote} />
               ))}
             </div>
           </Card>
         );
       })}
+    </div>
+  );
+}
+
+function ItemRow({ item, winnerId, updateItemStatus, updateItemNote }) {
+  const [noteInput, setNoteInput] = useState(item.vendorNote || "");
+  const [editingNote, setEditingNote] = useState(false);
+  return (
+    <div style={{ background:"#f7f6f3", borderRadius:8, padding:"10px 12px", marginBottom:8 }}>
+      <div style={{ display:"flex", alignItems:"flex-start", justifyContent:"space-between", gap:8, flexWrap:"wrap" }}>
+        <div style={{ flex:1 }}>
+          <div style={{ fontSize:13, fontWeight:500, marginBottom:2 }}>{item.name}</div>
+          <div style={{ fontSize:12, color:"#888780", marginBottom:2 }}>₹{item.price.toLocaleString()}</div>
+          <a href={item.url} target="_blank" rel="noreferrer" style={{ fontSize:12, color:"#185FA5", wordBreak:"break-all" }}>{item.url}</a>
+          {item.vendorNote && !editingNote && <div style={{ fontSize:11, color:"#791F1F", marginTop:4, fontStyle:"italic" }}>Note: {item.vendorNote}</div>}
+        </div>
+        <div style={{ display:"flex", flexDirection:"column", alignItems:"flex-end", gap:6, flexShrink:0 }}>
+          <div style={{ display:"flex", alignItems:"center", gap:6 }}>
+            <Badge status={item.itemStatus} />
+            <select value={item.itemStatus} onChange={e=>updateItemStatus(winnerId,item.id,e.target.value)} style={{ fontSize:11, height:28, width:"auto", padding:"0 28px 0 6px" }}>
+              {["Pending","Submitted","Sent to vendor","Flagged","Ordered","Delivered"].map(s=><option key={s}>{s}</option>)}
+            </select>
+          </div>
+          <button onClick={()=>setEditingNote(v=>!v)} style={{ fontSize:11, color:"#791F1F", padding:"3px 8px", borderColor:"#F09595" }}>
+            {editingNote ? "Cancel" : item.vendorNote ? "Edit note" : "⚑ Add flag note"}
+          </button>
+        </div>
+      </div>
+      {editingNote && (
+        <div style={{ marginTop:8, display:"flex", gap:6 }}>
+          <input value={noteInput} onChange={e=>setNoteInput(e.target.value)} placeholder="e.g. Price changed to ₹3,200 — please resubmit" style={{ flex:1, fontSize:12 }} />
+          <button onClick={()=>{ updateItemNote(winnerId,item.id,noteInput); setEditingNote(false); }} style={{ fontSize:12, padding:"6px 12px", background:"#791F1F", color:"#fff", border:"none", borderRadius:8, whiteSpace:"nowrap" }}>Flag item</button>
+        </div>
+      )}
     </div>
   );
 }
